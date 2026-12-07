@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.DS_Store
+*.gcode
+!examples/**/*.gcode
+output/
+.cookies
+backup/
+docs/LOCAL.md

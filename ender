@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Fast launcher — always uses this project's venv, no activate needed.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+if [[ ! -d "$ROOT/.venv" ]]; then
+  echo "Creating venv..."
+  python3 -m venv "$ROOT/.venv"
+fi
+
+# shellcheck disable=SC1091
+source "$ROOT/.venv/bin/activate"
+
+if ! python -c "import octo" >/dev/null 2>&1; then
+  echo "Installing package..."
+  pip install -e "$ROOT" -q
+fi
+
+if [[ ! -f "$ROOT/.env" ]]; then
+  echo "Missing .env — copy .env.example and fill in OctoPrint URL + API key" >&2
+  exit 1
+fi
+
+exec python -m octo.cli "$@"
