@@ -43,6 +43,20 @@ Same shortcuts via Make: `make status`, `make park`, `make cool`.
 Full list: `./ender --help`  
 Cheatsheet: [docs/CHEATSHEET.md](docs/CHEATSHEET.md)
 
+## Remote Pi admin (for Cursor)
+
+After you flash OctoPi with SSH enabled and run `./pi setup-access`, Cursor can install and update software on the Pi:
+
+```bash
+./pi status
+./pi apt-update
+./pi install htop git
+./pi run "sudo systemctl restart octoprint"
+```
+
+Guide: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)  
+Stack ideas: [docs/CURSOR-STACK.md](docs/CURSOR-STACK.md)
+
 From Python:
 
 ```python
@@ -55,20 +69,24 @@ print(printer.status_summary())
 ## Layout
 
 ```
-ender                 launcher
+ender                 printer control
+pi                    SSH admin (install / update on the Pi)
 Makefile              make status / make park / …
 .env.example          config template
+.ssh/ender_pi         SSH key (gitignored)
 octo/                 Python client + CLI
-docs/                 cheatsheet and hardware notes
+docs/                 cheatsheet, remote access, hardware
 ```
 
 ## Docs
 
 | Doc | What’s in it |
 |-----|----------------|
-| [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Copy-paste commands |
+| [docs/CHEATSHEET.md](docs/CHEATSHEET.md) | Copy-paste printer commands |
+| [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md) | SSH so Cursor can manage the Pi |
+| [docs/CURSOR-STACK.md](docs/CURSOR-STACK.md) | OctoPi + extras for Cursor |
 | [docs/HARDWARE.md](docs/HARDWARE.md) | What to record for your printer |
-| [UPGRADE.md](UPGRADE.md) | Why an old OctoPi image should be reflashed |
+| [UPGRADE.md](UPGRADE.md) | Fresh OctoPi flash steps |
 
 ## Safety
 

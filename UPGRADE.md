@@ -20,23 +20,36 @@ Local folder: `backup/octopi-2026-12-07/`
 - `octoprint-backup.tgz` — config, users, uploads, profiles (~23 MB)
 - `system-info.txt` — OS / OctoPrint versions
 
-## Recommended: fresh OctoPi flash
+## Recommended: fresh OctoPi flash (other PC)
 
 1. Download [Raspberry Pi Imager](https://www.raspberrypi.com/software/)
-2. Choose OS → **Other specific-purpose OS** → **3D printing** → **OctoPi** → **stable**  
-   (OctoPi 1.1.0 + OctoPrint 2.0.2)
-3. If you use the **Pi Camera ribbon cable**, prefer **Stable OctoPi with New Camera Stack** (better cam support)
-4. Flash a new/spare SD card (keep the old card as rollback)
-5. Boot Pi, open `http://octopi.local` (or the new IP)
-6. Restore settings: OctoPrint → Settings → Backup & Restore → restore from the tarball/extracted config, or re-enter user + printer profile
-7. Update `.env` in this project with the new URL / API key
+2. Device → **Raspberry Pi 3**
+3. OS → **Other specific-purpose OS** → **3D printing** → **OctoPi**
+   - Prefer **Stable OctoPi with New Camera Stack** (CSI camera)
+   - Or **stable** (OctoPi 1.1 + OctoPrint 2.x)
+4. **Before Write → gear icon:**
+   - enable **SSH**
+   - set username + strong password
+   - Wi‑Fi if needed
+   - hostname `octopi`
+5. Write → boot Pi on your LAN (keep old SD as rollback)
+6. Open `http://octopi.local` (or new IP) → create OctoPrint admin → copy API key
+7. Update this repo `.env`: `OCTOPRINT_URL`, `OCTOPRINT_API_KEY`, `PI_HOST`, `PI_USER`, `PI_PASS`
+8. Give Cursor SSH access:
+
+```bash
+./pi setup-access
+./pi status
+./ender ready
+```
+
+Full remote-admin guide: [docs/REMOTE-ACCESS.md](docs/REMOTE-ACCESS.md)  
+Cursor expansion ideas: [docs/CURSOR-STACK.md](docs/CURSOR-STACK.md)
 
 ## After upgrade
 
 ```bash
-source .venv/bin/activate
-# edit .env if IP/API key changed
-octo status
+./pi status          # SSH admin
+./ender ready        # printer API
+./ender open --cam   # check camera
 ```
-
-Change the default Raspberry Pi password on the new image before you leave the Pi on the network.

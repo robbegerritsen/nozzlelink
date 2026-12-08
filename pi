@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Remote shell into the OctoPi — used by you and by Cursor.
+# Examples:
+#   ./pi                # interactive SSH
+#   ./pi status         # quick host info
+#   ./pi run "uname -a" # one command
+#   ./pi apt-update     # apt update && upgrade
+#   ./pi install htop   # apt install packages
+#   ./pi setup-access   # push SSH key (first time / after reflash)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+# Load .env if present
+if [[ -f "$ROOT/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$ROOT/.env"
+  set +a
+fi
+
+PI_HOST="${PI_HOST:-octopi.local}"
+PI_USER="${PI_USER:-pi}"
+PI_PORT="${PI_PORT:-22}"
+KEY="$ROOT/.ssh/ender_pi"
+SSH_OPTS=(
+  -i "$KEY"
+  -p "$PI_PORT"
+  -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=accept-new
+  -o UserKnownHostsFile="$ROOT/.ssh/known_hosts"
+  -o ConnectTimeout=10
+)
+
+ssh_pi() {
+  ssh "${SSH_OPTS[@]}" "${PI_USER}@${PI_HOST}" "$@"
+}
+
+need_key() {
+  if [[ ! -f "$KEY" ]]; then
+    echo "Missing $KEY — run: ssh-keygen -t ed25519 -f .ssh/ender_pi -N ''" >&2
+    exit 1
+  fi
+}
+
+cmd="${1:-shell}"
+shift || true
+
+case "$cmd" in
+  -h|--help|help)
+    cat <<'EOF'
+./pi — remote OctoPi control
+
+  ./pi                 interactive SSH
+  ./pi shell           same
+  ./pi status          hostname, uptime, disk, octoprint, camera
+  ./pi run "CMD"       run one remote command
+  ./pi apt-update      sudo apt update && full-upgrade
+  ./pi install PKG...  sudo apt install -y packages
+  ./pi setup-access    install this project's SSH public key on the Pi
+  ./pi reboot          reboot the Pi
+  ./pi tailscale       install + start Tailscale (needs browser login once)
+
+Needs PI_HOST / PI_USER in .env (defaults: octopi.local / pi).
+EOF
+    ;;
+
+  shell|"")
+    need_key
+    exec ssh "${SSH_OPTS[@]}" "${PI_USER}@${PI_HOST}"
+    ;;
+
+  status)
+    need_key
+    ssh_pi 'bash -s' <<'REMOTE'
+set -e
+echo "=== host ==="
+hostname
+uptime
+echo "=== disk ==="
+df -h / | tail -1
+echo "=== octopi / octoprint ==="
+cat /etc/octopi_version 2>/dev/null || true
+curl -s --max-time 3 http://127.0.0.1/api/version 2>/dev/null || curl -s --max-time 3 http://127.0.0.1:5000/api/version 2>/dev/null || echo "(octoprint api not reachable locally)"
+echo
+echo "=== camera ==="
+vcgencmd get_camera 2>/dev/null || true
+ps aux | grep -E 'mjpg|camera-streamer|ustreamer|webcam' | grep -v grep || echo "(no webcam process)"
+echo "=== mem ==="
+free -h | head -2
+REMOTE
+    ;;
+
+  run)
+    need_key
+    if [[ $# -lt 1 ]]; then
+      echo "Usage: ./pi run \"command\"" >&2
+      exit 1
+    fi
+    ssh_pi "$@"
+    ;;
+
+  apt-update)
+    need_key
+    ssh_pi 'sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y full-upgrade'
+    ;;
+
+  install)
+    need_key
+    if [[ $# -lt 1 ]]; then
+      echo "Usage: ./pi install package [package...]" >&2
+      exit 1
+    fi
+    ssh_pi "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y $*"
+    ;;
+
+  reboot)
+    need_key
+    ssh_pi 'sudo reboot' || true
+    echo "Reboot requested"
+    ;;
+
+  setup-access)
+    need_key
+    PUB=$(cat "$KEY.pub")
+    PASS="${PI_PASS:-}"
+    echo "Installing SSH key on ${PI_USER}@${PI_HOST} ..."
+    if [[ -n "$PASS" ]] && command -v sshpass >/dev/null 2>&1; then
+      sshpass -p "$PASS" ssh -p "$PI_PORT" -o StrictHostKeyChecking=accept-new \
+        -o UserKnownHostsFile="$ROOT/.ssh/known_hosts" \
+        "${PI_USER}@${PI_HOST}" \
+        "mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && grep -qxF '$PUB' ~/.ssh/authorized_keys || echo '$PUB' >> ~/.ssh/authorized_keys && echo KEY_OK"
+    else
+      # Falls back to interactive password / existing key
+      ssh -p "$PI_PORT" -o StrictHostKeyChecking=accept-new \
+        -o UserKnownHostsFile="$ROOT/.ssh/known_hosts" \
+        "${PI_USER}@${PI_HOST}" \
+        "mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && grep -qxF '$PUB' ~/.ssh/authorized_keys || echo '$PUB' >> ~/.ssh/authorized_keys && echo KEY_OK"
+    fi
+    echo "Testing key login..."
+    ssh_pi 'echo SSH_KEY_LOGIN_OK; whoami; hostname'
+    echo "Done. Cursor can use: ./pi run \"...\""
+    ;;
+
+  tailscale)
+    need_key
+    ssh_pi 'bash -s' <<'REMOTE'
+set -e
+if ! command -v tailscale >/dev/null 2>&1; then
+  curl -fsSL https://tailscale.com/install.sh | sh
+fi
+echo "Run this on the Pi (or via ./pi run) and open the login URL:"
+echo "  sudo tailscale up"
+sudo tailscale up || true
+tailscale status || true
+REMOTE
+    ;;
+
+  *)
+    echo "Unknown command: $cmd (try ./pi help)" >&2
+    exit 1
+    ;;
+esac
